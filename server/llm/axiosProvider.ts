@@ -1,0 +1,202 @@
+import axios from 'axios';
+import type { LLMProviderName } from '../config.js';
+import { buildSchemaSystemPrompt } from './schemaMetadata.js';
+import type { LLMPlanResult, LLMProvider } from './types.js';
+
+type RemoteProviderName = Exclude<LLMProviderName, 'mock'>;
+
+interface ProviderEndpointConfig {
+  defaultModel: string;
+  buildRequest: (
+    systemPrompt: string,
+    question: string,
+    model: string,
+    apiKey: string
+  ) => { url: string; headers: Record<string, string>; body: Record<string, unknown> };
+  extractContent: (data: unknown) => string | null;
+}
+
+const PROVIDER_CONFIGS: Record<RemoteProviderName, ProviderEndpointConfig> = {
+  openai: {
+    defaultModel: 'gpt-4o-mini',
+    buildRequest: (systemPrompt, question, model, apiKey) => ({
+      url: 'https://api.openai.com/v1/chat/completions',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: {
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: question }
+        ]
+      }
+    }),
+    extractContent: extractOpenAICompatibleContent
+  },
+  groq: {
+    defaultModel: 'llama-3.3-70b-versatile',
+    buildRequest: (systemPrompt, question, model, apiKey) => ({
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: {
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: question }
+        ]
+      }
+    }),
+    extractContent: extractOpenAICompatibleContent
+  },
+  openrouter: {
+    defaultModel: 'openai/gpt-4o-mini',
+    buildRequest: (systemPrompt, question, model, apiKey) => ({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'LedgerLens Conversational Data Analyst'
+      },
+      body: {
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: question }
+        ]
+      }
+    }),
+    extractContent: extractOpenAICompatibleContent
+  },
+  gemini: {
+    defaultModel: 'gemini-2.0-flash',
+    buildRequest: (systemPrompt, question, model, apiKey) => ({
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      headers: {
+        'x-goog-api-key': apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: {
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: question }]
+          }
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json'
+        }
+      }
+    }),
+    extractContent: (data: unknown) => {
+      if (!data || typeof data !== 'object') {
+        return null;
+      }
+      const candidates = (data as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }).candidates;
+      const text = candidates?.[0]?.content?.parts?.[0]?.text;
+      return typeof text === 'string' ? text : null;
+    }
+  }
+};
+
+function extractOpenAICompatibleContent(data: unknown): string | null {
+  if (!data || typeof data !== 'object') {
+    return null;
+  }
+  const choices = (data as { choices?: Array<{ message?: { content?: string } }> }).choices;
+  const content = choices?.[0]?.message?.content;
+  return typeof content === 'string' ? content : null;
+}
+
+function parseJsonObject(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const parsed: unknown = JSON.parse(cleaned);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('LLM response was not a JSON object.');
+  }
+  return parsed as Record<string, unknown>;
+}
+
+export class AxiosLLMProvider implements LLMProvider {
+  public readonly name: string;
+  private readonly providerKey: RemoteProviderName;
+  private readonly apiKey: string;
+  private readonly model: string;
+  private readonly systemPrompt: string;
+
+  constructor(providerKey: RemoteProviderName, apiKey: string, model: string) {
+    this.providerKey = providerKey;
+    this.name = providerKey;
+    this.apiKey = apiKey;
+    this.model = model || PROVIDER_CONFIGS[providerKey].defaultModel;
+    this.systemPrompt = buildSchemaSystemPrompt();
+  }
+
+  public async generateQueryPlan(question: string): Promise<LLMPlanResult> {
+    const config = PROVIDER_CONFIGS[this.providerKey];
+    const request = config.buildRequest(this.systemPrompt, question, this.model, this.apiKey);
+
+    try {
+      const response = await axios.post(request.url, request.body, {
+        headers: request.headers,
+        timeout: 15000
+      });
+
+      const content = config.extractContent(response.data);
+      if (!content) {
+        return {
+          status: 'rejected',
+          reason: 'provider_error',
+          provider: this.name,
+          message: 'The language model returned an empty response. Please try rephrasing your question.'
+        };
+      }
+
+      const jsonPlan = parseJsonObject(content);
+      if (jsonPlan.rejected === true) {
+        const message =
+          typeof jsonPlan.message === 'string' && jsonPlan.message.trim().length > 0
+            ? jsonPlan.message.trim()
+            : 'That question is outside the scope of the banking analytics dataset.';
+        return {
+          status: 'rejected',
+          reason: jsonPlan.reason === 'unsafe' ? 'unsafe' : 'off_topic',
+          provider: this.name,
+          message
+        };
+      }
+
+      return {
+        status: 'ok',
+        provider: this.name,
+        plan: jsonPlan
+      };
+    } catch {
+      return {
+        status: 'rejected',
+        reason: 'provider_error',
+        provider: this.name,
+        message: 'Unable to generate a validated query plan from the configured LLM provider right now.'
+      };
+    }
+  }
+}
