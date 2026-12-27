@@ -7,13 +7,18 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { loadConfig, type AppConfig } from './config.js';
 import { getReadOnlyDb } from './db/connection.js';
-import { AppError, NotFoundError, QueryRejectedError } from './errors.js';
+import { AppError, BadRequestError, NotFoundError, QueryRejectedError } from './errors.js';
 import { logger } from './logger.js';
 import { createLLMProvider } from './llm/factory.js';
 import type { LLMProvider } from './llm/types.js';
 import { SUGGESTED_QUESTIONS } from './pipeline/allowlist.js';
 import { executeQueryPipeline } from './pipeline/executePipeline.js';
 import { buildRejectedResponse } from './pipeline/responseBuilder.js';
+import {
+  QueryValidationError,
+  validateQueryPlan,
+  type ValidatedQueryPlan
+} from './pipeline/validator.js';
 
 function asyncHandler(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<void>
@@ -28,7 +33,8 @@ const queryRequestSchema = z.object({
     .string({ required_error: 'Question is required.' })
     .trim()
     .min(2, 'Question must be at least 2 characters.')
-    .max(500, 'Question cannot exceed 500 characters.')
+    .max(500, 'Question cannot exceed 500 characters.'),
+  previousPlan: z.unknown().optional()
 });
 
 export interface CreateAppOptions {
@@ -137,8 +143,25 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     '/api/v1/query',
     asyncHandler(async (req: Request, res: Response) => {
       const parsed = queryRequestSchema.parse(req.body);
+      let validatedPreviousPlan: ValidatedQueryPlan | undefined;
+      if (parsed.previousPlan !== undefined && parsed.previousPlan !== null) {
+        try {
+          validatedPreviousPlan = validateQueryPlan(parsed.previousPlan);
+        } catch (error) {
+          const message =
+            error instanceof QueryValidationError
+              ? `Invalid previousPlan (${error.code}).`
+              : 'Invalid previousPlan provided.';
+          throw new BadRequestError(message, 'INVALID_PREVIOUS_PLAN');
+        }
+      }
       const db = getReadOnlyDb(config.dbPath);
-      const result = await executeQueryPipeline(parsed.question, provider, db);
+      const result = await executeQueryPipeline(
+        parsed.question,
+        provider,
+        db,
+        validatedPreviousPlan
+      );
       if (result.status === 'rejected') {
         throw new QueryRejectedError(result);
       }

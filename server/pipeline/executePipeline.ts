@@ -13,7 +13,9 @@ import { buildKpisAndSummary } from './summaryGenerator.js';
 import {
   QueryValidationError,
   detectUnsafePrompt,
-  validateQueryPlan
+  toSerializableQueryPlan,
+  validateQueryPlan,
+  type ValidatedQueryPlan
 } from './validator.js';
 
 export type { QueryMeta, QueryPipelineResponse } from './responseBuilder.js';
@@ -21,7 +23,8 @@ export type { QueryMeta, QueryPipelineResponse } from './responseBuilder.js';
 export async function executeQueryPipeline(
   question: string,
   provider: LLMProvider,
-  db: Database.Database
+  db: Database.Database,
+  previousPlan?: ValidatedQueryPlan
 ): Promise<QueryPipelineResponse> {
   const startedAt = performance.now();
   const elapsedMs = () => Number((performance.now() - startedAt).toFixed(2));
@@ -42,7 +45,7 @@ export async function executeQueryPipeline(
     });
   }
 
-  const planResult = await provider.generateQueryPlan(question);
+  const planResult = await provider.generateQueryPlan(question, previousPlan);
   if (planResult.status === 'rejected') {
     logger.warn('LLM rejected query plan', {
       provider: planResult.provider,
@@ -130,6 +133,7 @@ export async function executeQueryPipeline(
       secondaryView: validatedPlan.secondaryView,
       title: validatedPlan.title,
       description: validatedPlan.description
-    }
+    },
+    queryPlan: toSerializableQueryPlan(validatedPlan)
   });
 }

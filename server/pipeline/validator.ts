@@ -393,3 +393,48 @@ export function validateQueryPlan(rawPlan: unknown): ValidatedQueryPlan {
     pivot: isListingOnly ? false : plan.pivot
   };
 }
+
+export function toSerializableQueryPlan(plan: ValidatedQueryPlan): QueryPlan {
+  return {
+    intent: plan.intent,
+    table: plan.baseTable,
+    joins: plan.joins.map((j) => ({ table: j.edge.toTable, type: j.type })),
+    columns: plan.columns.map((c) => ({
+      table: c.table,
+      column: c.columnDef.name,
+      alias: c.alias,
+      label: c.label
+    })),
+    metrics: plan.metrics.map((m) => ({
+      agg: m.agg,
+      table: m.table,
+      column: m.column,
+      alias: m.alias,
+      label: m.label,
+      format: m.format
+    })),
+    groupBy: plan.groupBy.map((g) => ({
+      table: g.table,
+      column: g.columnDef.name,
+      alias: g.alias,
+      bucket: g.bucket,
+      label: g.label
+    })),
+    filters: plan.filters.map((f) => ({
+      table: f.table,
+      column: f.columnDef.name,
+      operator: f.operator,
+      value: f.value
+    })),
+    orderBy: plan.orderBy.map((o) => ({
+      field: o.field,
+      direction: o.direction
+    })),
+    limit: plan.limit,
+    visualizationType: plan.visualizationType,
+    secondaryView: plan.secondaryView,
+    title: plan.title,
+    description: plan.description,
+    pivot: plan.pivot
+  };
+}

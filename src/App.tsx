@@ -85,8 +85,13 @@ export function App() {
 
     setMessages((prev) => [...prev, userMessage]);
 
+    const previousPlan = [...messages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.response?.status === 'ok' && m.response.queryPlan)
+      ?.response?.queryPlan;
+
     try {
-      const data = await submitQuery(question, controller.signal);
+      const data = await submitQuery(question, previousPlan, controller.signal);
       if (data.executedQueryMeta?.provider) {
         setProvider(data.executedQueryMeta.provider);
       }

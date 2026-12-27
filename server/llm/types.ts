@@ -1,3 +1,5 @@
+import type { ValidatedQueryPlan } from '../pipeline/validator.js';
+
 export interface LLMPlanSuccess {
   status: 'ok';
   plan: unknown;
@@ -15,5 +17,8 @@ export type LLMPlanResult = LLMPlanSuccess | LLMPlanRejection;
 
 export interface LLMProvider {
   readonly name: string;
-  generateQueryPlan(question: string): Promise<LLMPlanResult>;
+  generateQueryPlan(
+    question: string,
+    previousPlan?: ValidatedQueryPlan
+  ): Promise<LLMPlanResult>;
 }

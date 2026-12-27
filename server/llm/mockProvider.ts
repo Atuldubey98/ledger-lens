@@ -1,4 +1,5 @@
 import type { LLMPlanResult, LLMProvider } from './types.js';
+import { toSerializableQueryPlan, type ValidatedQueryPlan } from '../pipeline/validator.js';
 
 function extractLimit(text: string, fallback: number): number {
   const match = text.match(/\btop\s+(\d{1,2})\b/i);
@@ -9,10 +10,110 @@ function extractLimit(text: string, fallback: number): number {
   return Number.isFinite(value) && value >= 1 && value <= 50 ? value : fallback;
 }
 
+function tryApplyFollowUp(
+  question: string,
+  previousPlan: ValidatedQueryPlan
+): LLMPlanResult | null {
+  const q = question.trim().toLowerCase();
+  const base = toSerializableQueryPlan(previousPlan);
+  let modified = false;
+
+  const isFollowUpCue =
+    /\b(it|that|this|those|instead|also|only|filter|make|switch|change|show top|top\s+\d+|as a (bar|line|pie|table))\b/i.test(
+      q
+    );
+
+  if (!isFollowUpCue) {
+    return null;
+  }
+
+  if (/\b(bar chart|as a bar|make it a bar|switch to bar)\b/.test(q)) {
+    base.visualizationType = 'bar';
+    modified = true;
+  } else if (/\b(line chart|as a line|make it a line|switch to line)\b/.test(q)) {
+    base.visualizationType = 'line';
+    modified = true;
+  } else if (/\b(pie chart|as a pie|make it a pie|switch to pie)\b/.test(q)) {
+    base.visualizationType = 'pie';
+    modified = true;
+  } else if (/\b(table|as a table|make it a table|switch to table)\b/.test(q)) {
+    base.visualizationType = 'table';
+    modified = true;
+  }
+
+  const topMatch = q.match(/\btop\s+(\d{1,2})\b/);
+  if (topMatch) {
+    const newLimit = Number.parseInt(topMatch[1], 10);
+    if (Number.isFinite(newLimit) && newLimit >= 1 && newLimit <= 100) {
+      base.limit = newLimit;
+      if (base.title) {
+        base.title = base.title.replace(/\bTop\s+\d+\b/i, `Top ${newLimit}`);
+      }
+      modified = true;
+    }
+  }
+
+  const regionMatch = q.match(/\b(north|south|east|west)\b/);
+  if (regionMatch) {
+    const region = regionMatch[1].charAt(0).toUpperCase() + regionMatch[1].slice(1);
+    const hasBranches = base.table === 'branches' || base.joins.some((j) => j.table === 'branches');
+    if (!hasBranches) {
+      base.joins = [...base.joins, { table: 'branches', type: 'INNER' }];
+    }
+    base.filters = [
+      ...base.filters.filter((f) => !(f.table === 'branches' && f.column === 'region')),
+      { table: 'branches', column: 'region', operator: '=', value: region }
+    ];
+    modified = true;
+  }
+
+  const segmentMatch = q.match(/\b(retail|sme|corporate)\b/);
+  if (segmentMatch) {
+    const segRaw = segmentMatch[1];
+    const segment =
+      segRaw === 'sme' ? 'SME' : segRaw.charAt(0).toUpperCase() + segRaw.slice(1);
+    const segTable =
+      base.table === 'customers' || base.table === 'onboarding_applications'
+        ? base.table
+        : base.joins.some((j) => j.table === 'customers')
+          ? 'customers'
+          : base.joins.some((j) => j.table === 'onboarding_applications')
+            ? 'onboarding_applications'
+            : null;
+    if (segTable) {
+      base.filters = [
+        ...base.filters.filter((f) => !(f.table === segTable && f.column === 'segment')),
+        { table: segTable, column: 'segment', operator: '=', value: segment }
+      ];
+      modified = true;
+    }
+  }
+
+  if (!modified) {
+    return null;
+  }
+
+  return {
+    status: 'ok',
+    provider: 'mock',
+    plan: base
+  };
+}
+
 export class MockLLMProvider implements LLMProvider {
   public readonly name = 'mock';
 
-  public async generateQueryPlan(question: string): Promise<LLMPlanResult> {
+  public async generateQueryPlan(
+    question: string,
+    previousPlan?: ValidatedQueryPlan
+  ): Promise<LLMPlanResult> {
+    if (previousPlan) {
+      const followUp = tryApplyFollowUp(question, previousPlan);
+      if (followUp) {
+        return followUp;
+      }
+    }
+
     const q = question.trim().toLowerCase();
 
     if (

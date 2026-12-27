@@ -4,6 +4,7 @@ import {
   type VisualizationType
 } from './allowlist.js';
 import type { ChartConfig, DataRow } from './chartNormalizer.js';
+import type { QueryPlan } from './queryPlanSchema.js';
 import type { ColumnMeta } from './sqlBuilder.js';
 import type { KpiCard } from './summaryGenerator.js';
 
@@ -30,6 +31,7 @@ export interface QueryPipelineResponse {
   chartData: DataRow[];
   chartConfig: ChartConfig | null;
   executedQueryMeta: QueryMeta;
+  queryPlan?: QueryPlan;
   suggestions?: readonly string[];
   rejectionReason?: string;
 }
@@ -79,6 +81,7 @@ export interface SuccessResponseInput {
   chartData: DataRow[];
   chartConfig: ChartConfig;
   executedQueryMeta: QueryMeta;
+  queryPlan?: QueryPlan;
 }
 
 export function buildSuccessResponse(input: SuccessResponseInput): QueryPipelineResponse {
@@ -91,6 +94,7 @@ export function buildSuccessResponse(input: SuccessResponseInput): QueryPipeline
     rows: input.rows,
     chartData: input.chartData,
     chartConfig: input.chartConfig,
-    executedQueryMeta: input.executedQueryMeta
+    executedQueryMeta: input.executedQueryMeta,
+    queryPlan: input.queryPlan
   };
 }

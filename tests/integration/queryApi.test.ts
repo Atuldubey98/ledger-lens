@@ -173,4 +173,56 @@ describe('POST /api/v1/query integration', () => {
     expect(res.body.status).toBe('rejected');
     expect(res.body.rejectionReason).toBe('validation_failed');
   });
+
+  it('supports follow-up refinement via validated previousPlan', async () => {
+    const first = await request(app)
+      .post('/api/v1/query')
+      .send({ question: 'Top 5 customers by transaction value' });
+
+    expect(first.status).toBe(200);
+    expect(first.body.rows).toHaveLength(5);
+    expect(first.body.queryPlan).toBeDefined();
+
+    const followUp = await request(app)
+      .post('/api/v1/query')
+      .send({
+        question: 'Show top 3 instead',
+        previousPlan: first.body.queryPlan
+      });
+
+    expect(followUp.status).toBe(200);
+    expect(followUp.body.rows).toHaveLength(3);
+
+    const chartFirst = await request(app)
+      .post('/api/v1/query')
+      .send({ question: 'Show monthly onboarding by segment' });
+
+    const chartFollowUp = await request(app)
+      .post('/api/v1/query')
+      .send({
+        question: 'Make it a bar chart',
+        previousPlan: chartFirst.body.queryPlan
+      });
+
+    expect(chartFollowUp.status).toBe(200);
+    expect(chartFollowUp.body.visualizationType).toBe('bar');
+    expect(chartFollowUp.body.chartConfig.pivoted).toBe(true);
+  });
+
+  it('rejects untrusted invalid previousPlan with 400', async () => {
+    const res = await request(app)
+      .post('/api/v1/query')
+      .send({
+        question: 'Show top 3 instead',
+        previousPlan: {
+          intent: 'tamper',
+          table: 'sqlite_master',
+          metrics: [{ agg: 'COUNT', column: '*', alias: 'cnt' }],
+          visualizationType: 'table'
+        }
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.status).toBe('error');
+  });
 });

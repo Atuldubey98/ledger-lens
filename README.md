@@ -103,8 +103,8 @@ All endpoints are versioned under `/api/v1`:
 
 - `GET /api/v1/health` — service status, API version, and active LLM provider
 - `GET /api/v1/suggestions` — curated sample banking questions
-- `POST /api/v1/query` — body `{ "question": "..." }` (max 500 chars)
-  - Returns structured JSON: `status`, `summary`, `visualizationType`, `kpis`, `columns`, `rows`, `chartData`, `chartConfig`, `executedQueryMeta` (plus `suggestions` and `rejectionReason` when rejected)
+- `POST /api/v1/query` — body `{ "question": "...", "previousPlan"?: { ... } }` (`question` max 500 chars; optional `previousPlan` is re-validated against the allowlist for safe single-call follow-up refinements like *"Show top 3 instead"*, *"Make it a bar chart"*, or *"Filter to North region"*, and cleared automatically on **New Chat**)
+  - Returns structured JSON: `status`, `summary`, `visualizationType`, `kpis`, `columns`, `rows`, `chartData`, `chartConfig`, `executedQueryMeta`, `queryPlan` (plus `suggestions` and `rejectionReason` when rejected)
 
 ## Completed Functionality & Assumptions
 
@@ -122,7 +122,7 @@ All endpoints are versioned under `/api/v1`:
 ## Known Limitations
 
 - The deterministic `mock` provider uses keyword/intent matching and only covers predefined banking query templates; free-form ad-hoc combinations require configuring a real LLM provider (`groq`, `gemini`, `openrouter`, or `openai`).
-- Single-turn query planning does not retain conversational follow-up context across messages (e.g., "filter that by North region").
+- Follow-up refinements pass only the previous **validated** JSON query plan (`previousPlan`) rather than full raw chat transcripts; ambiguous multi-step pronouns across unrelated topics may still require rephrasing.
 - Derived ratio metrics are limited to `REJECTION_RATE` and `APPROVAL_RATE` on `onboarding_applications`; arbitrary arithmetic expressions between metrics are disallowed by design.
 - Exporting Recharts SVGs to PNG uses browser Canvas APIs; very small mobile browsers or headless contexts may restrict `ClipboardItem` image writes and trigger the PNG download fallback instead.
 - SQLite is intended for local/single-node evaluation rather than high-concurrency multi-tenant production workloads.

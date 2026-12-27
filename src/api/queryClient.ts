@@ -21,11 +21,12 @@ export async function fetchSuggestions(signal?: AbortSignal): Promise<Suggestion
 
 export async function submitQuery(
   question: string,
+  previousPlan?: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<QueryResponse> {
   const response = await apiClient.post<QueryResponse>(
     '/query',
-    { question },
+    previousPlan ? { question, previousPlan } : { question },
     {
       signal,
       validateStatus: (status) => status >= 200 && status < 500

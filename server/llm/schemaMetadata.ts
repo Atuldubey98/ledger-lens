@@ -55,6 +55,7 @@ export function buildSchemaSystemPrompt(): string {
     '}',
     'For aggregated/grouped queries, leave "columns": [] and use only "groupBy" and "metrics".',
     'For row-level listing queries (e.g., "list a few customers"), populate "columns", leave "metrics": [] and "groupBy": [], and set "visualizationType": "table".',
+    'If a previous validated JSON query plan is supplied and the user asks a follow-up (e.g., filter, limit, chart type, sort), update that plan. If the user asks a new unrelated question, ignore the previous plan completely.',
     'Use REJECTION_RATE or APPROVAL_RATE only on onboarding_applications with column "status".',
     'For 2D breakdowns such as monthly onboarding by segment, set pivot to true and include 2 groupBy items (date bucket first, category second).',
     'Allowed database schema and rules:',

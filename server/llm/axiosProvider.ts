@@ -1,6 +1,8 @@
 import axios from 'axios';
 import type { LLMProviderName } from '../config.js';
 import { logger } from '../logger.js';
+import type { ValidatedQueryPlan } from '../pipeline/validator.js';
+import { toSerializableQueryPlan } from '../pipeline/validator.js';
 import { buildSchemaSystemPrompt } from './schemaMetadata.js';
 import type { LLMPlanResult, LLMProvider } from './types.js';
 
@@ -164,14 +166,26 @@ export class AxiosLLMProvider implements LLMProvider {
     this.systemPrompt = buildSchemaSystemPrompt();
   }
 
-  public async generateQueryPlan(question: string): Promise<LLMPlanResult> {
+  public async generateQueryPlan(
+    question: string,
+    previousPlan?: ValidatedQueryPlan
+  ): Promise<LLMPlanResult> {
     const config = PROVIDER_CONFIGS[this.providerKey];
-    const request = config.buildRequest(this.systemPrompt, question, this.model, this.apiKey);
+    const userPrompt = previousPlan
+      ? [
+          `User question: ${question}`,
+          '',
+          'Previous validated query plan (modify ONLY if the user question is a follow-up; ignore it for a new unrelated question):',
+          JSON.stringify(toSerializableQueryPlan(previousPlan))
+        ].join('\n')
+      : question;
+    const request = config.buildRequest(this.systemPrompt, userPrompt, this.model, this.apiKey);
     const startedAt = Date.now();
 
     logger.debug('Calling LLM provider', {
       provider: this.name,
-      model: this.model
+      model: this.model,
+      hasPreviousPlan: Boolean(previousPlan)
     });
 
     const postWithHardTimeout = async (body: Record<string, unknown>) => {

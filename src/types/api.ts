@@ -53,6 +53,7 @@ export interface QueryResponse {
   chartData: DataRow[];
   chartConfig: ChartConfig | null;
   executedQueryMeta: QueryMeta;
+  queryPlan?: Record<string, unknown>;
   suggestions?: string[];
   rejectionReason?: string;
 }
