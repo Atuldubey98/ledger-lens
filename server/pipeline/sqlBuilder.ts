@@ -42,13 +42,25 @@ export function buildParameterizedSql(plan: ValidatedQueryPlan): BuiltQuery {
   const groupByParts: string[] = [];
   const columns: ColumnMeta[] = [];
 
+  for (const col of plan.columns) {
+    selectParts.push(`${col.table}.${col.columnDef.name} AS ${col.alias}`);
+    columns.push({
+      key: col.alias,
+      label: col.label,
+      format: col.columnDef.format,
+      isMetric: false
+    });
+  }
+
   for (const group of plan.groupBy) {
     const colExpr =
       group.bucket === 'month'
         ? `strftime('%Y-%m', ${group.table}.${group.columnDef.name})`
         : `${group.table}.${group.columnDef.name}`;
     selectParts.push(`${colExpr} AS ${group.alias}`);
-    groupByParts.push(group.alias);
+    if (plan.metrics.length > 0) {
+      groupByParts.push(group.alias);
+    }
     columns.push({
       key: group.alias,
       label: group.label,

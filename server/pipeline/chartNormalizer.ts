@@ -34,8 +34,28 @@ export function normalizeChartData(
   rows: DataRow[],
   columns: ColumnMeta[]
 ): NormalizedChart {
-  const metricCol = columns.find((col) => col.isMetric) ?? columns[0];
+  const metricCols = columns.filter((col) => col.isMetric);
   const groupCols = columns.filter((col) => !col.isMetric);
+
+  if (metricCols.length === 0) {
+    const firstCol = columns[0];
+    return {
+      chartData: rows,
+      chartConfig: {
+        xKey: firstCol?.key ?? 'name',
+        yKeys: [],
+        nameKey: firstCol?.key ?? 'name',
+        valueKey: firstCol?.key ?? 'value',
+        xLabel: firstCol?.label ?? 'Record',
+        yLabel: '',
+        valueFormat: firstCol?.format ?? 'text',
+        seriesLabels: {},
+        pivoted: false
+      }
+    };
+  }
+
+  const metricCol = metricCols[0];
 
   if (groupCols.length === 0) {
     const metricCols = columns.filter((col) => col.isMetric);
@@ -124,7 +144,6 @@ export function normalizeChartData(
   }
 
   const xCol = groupCols[0];
-  const metricCols = columns.filter((col) => col.isMetric);
   const primaryMetric = metricCols[0] ?? metricCol;
 
   const chartData: DataRow[] = rows.map((row) => {

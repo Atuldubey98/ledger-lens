@@ -174,13 +174,24 @@ export class AxiosLLMProvider implements LLMProvider {
       model: this.model
     });
 
+    const postWithHardTimeout = async (body: Record<string, unknown>) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      try {
+        return await axios.post(request.url, body, {
+          headers: request.headers,
+          timeout: 30000,
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     try {
       let response;
       try {
-        response = await axios.post(request.url, request.body, {
-          headers: request.headers,
-          timeout: 20000
-        });
+        response = await postWithHardTimeout(request.body);
       } catch (err) {
         if (
           this.providerKey === 'openrouter' &&
@@ -194,10 +205,7 @@ export class AxiosLLMProvider implements LLMProvider {
           });
           const fallbackBody = { ...request.body };
           delete fallbackBody.response_format;
-          response = await axios.post(request.url, fallbackBody, {
-            headers: request.headers,
-            timeout: 20000
-          });
+          response = await postWithHardTimeout(fallbackBody);
         } else {
           throw err;
         }

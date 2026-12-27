@@ -55,6 +55,21 @@ export function buildKpisAndSummary(
 
   const metricCols = columns.filter((col) => col.isMetric);
   const groupCols = columns.filter((col) => !col.isMetric);
+
+  if (metricCols.length === 0) {
+    return {
+      kpis: [
+        {
+          label: 'Records Returned',
+          value: rows.length,
+          formattedValue: formatValue(rows.length, 'integer'),
+          sublabel: plan.baseTable.replace(/_/g, ' ')
+        }
+      ],
+      summary: `Showing ${rows.length} ${rows.length === 1 ? 'record' : 'records'} from ${plan.baseTable.replace(/_/g, ' ')}.`
+    };
+  }
+
   const primaryMetric = metricCols[0];
   const kpis: KpiCard[] = [];
 

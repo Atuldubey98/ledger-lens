@@ -92,6 +92,26 @@ describe('buildParameterizedSql', () => {
     expect(built.params).toEqual([12]);
   });
 
+  it('builds row-level SELECT without GROUP BY when metrics are empty', () => {
+    const plan = validateQueryPlan({
+      intent: 'list_customers',
+      table: 'customers',
+      columns: [
+        { table: 'customers', column: 'name', alias: 'customer_name' },
+        { table: 'customers', column: 'segment', alias: 'segment' }
+      ],
+      metrics: [],
+      limit: 5,
+      visualizationType: 'table'
+    });
+
+    const built = buildParameterizedSql(plan);
+    expect(built.sql).toBe(
+      'SELECT customers.name AS customer_name, customers.segment AS segment FROM customers LIMIT ?'
+    );
+    expect(built.params).toEqual([5]);
+  });
+
   it('enforces a read-only SQLite connection', () => {
     const db = getReadOnlyDb(dbPath);
     expect(() => db.exec('DELETE FROM branches')).toThrow();

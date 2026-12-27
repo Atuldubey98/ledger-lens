@@ -48,10 +48,18 @@ export interface ValidatedFilter {
   value: string | number | Array<string | number>;
 }
 
+export interface ValidatedSelectColumn {
+  table: TableName;
+  columnDef: ColumnDef;
+  alias: string;
+  label: string;
+}
+
 export interface ValidatedQueryPlan {
   intent: string;
   baseTable: TableName;
   joins: ValidatedJoin[];
+  columns: ValidatedSelectColumn[];
   metrics: ValidatedMetric[];
   groupBy: ValidatedGroupBy[];
   filters: ValidatedFilter[];
@@ -183,6 +191,21 @@ export function validateQueryPlan(rawPlan: unknown): ValidatedQueryPlan {
   }
 
   const declaredAliases = new Set<string>();
+
+  const validatedColumns: ValidatedSelectColumn[] = plan.columns.map((item) => {
+    assertSafeIdentifier(item.alias, 'column alias');
+    if (declaredAliases.has(item.alias)) {
+      throw new QueryValidationError(`Duplicate alias "${item.alias}".`, 'DUPLICATE_ALIAS');
+    }
+    const columnDef = getColumnDef(item.table, item.column, activeTables);
+    declaredAliases.add(item.alias);
+    return {
+      table: item.table,
+      columnDef,
+      alias: item.alias,
+      label: item.label ?? columnDef.label
+    };
+  });
 
   const validatedGroupBy: ValidatedGroupBy[] = plan.groupBy.map((item) => {
     assertSafeIdentifier(item.alias, 'groupBy alias');
@@ -333,19 +356,23 @@ export function validateQueryPlan(rawPlan: unknown): ValidatedQueryPlan {
     return item;
   });
 
+  const isListingOnly = validatedMetrics.length === 0;
+  const effectiveVisualization = isListingOnly ? 'table' : plan.visualizationType;
+
   return {
     intent: plan.intent,
     baseTable: plan.table,
     joins: validatedJoins,
+    columns: validatedColumns,
     metrics: validatedMetrics,
     groupBy: validatedGroupBy,
     filters: validatedFilters,
     orderBy: validatedOrderBy,
     limit: plan.limit,
-    visualizationType: plan.visualizationType,
+    visualizationType: effectiveVisualization,
     secondaryView: plan.secondaryView,
     title: plan.title,
     description: plan.description,
-    pivot: plan.pivot
+    pivot: isListingOnly ? false : plan.pivot
   };
 }

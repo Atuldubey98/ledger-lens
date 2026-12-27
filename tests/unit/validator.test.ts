@@ -186,6 +186,39 @@ describe('validateQueryPlan', () => {
       })
     ).toThrow(QueryValidationError);
   });
+
+  it('accepts row-level listing plans with null optional fields and rejects empty projections', () => {
+    const listing = validateQueryPlan({
+      intent: 'list_customers',
+      table: 'customers',
+      joins: null,
+      columns: [
+        { table: 'customers', column: 'name', alias: 'customer_name' },
+        { table: 'customers', column: 'segment', alias: 'segment' }
+      ],
+      metrics: [],
+      groupBy: null,
+      filters: null,
+      orderBy: null,
+      limit: 5,
+      visualizationType: 'bar'
+    });
+
+    expect(listing.columns).toHaveLength(2);
+    expect(listing.metrics).toHaveLength(0);
+    expect(listing.visualizationType).toBe('table');
+
+    expect(() =>
+      validateQueryPlan({
+        intent: 'empty_projection',
+        table: 'customers',
+        metrics: [],
+        columns: [],
+        groupBy: [],
+        visualizationType: 'table'
+      })
+    ).toThrow(QueryValidationError);
+  });
 });
 
 describe('detectUnsafePrompt', () => {

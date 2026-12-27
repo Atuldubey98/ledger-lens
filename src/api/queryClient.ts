@@ -3,7 +3,7 @@ import type { QueryResponse } from '../types/api';
 
 const apiClient = axios.create({
   baseURL: '/api/v1',
-  timeout: 20000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json'
   }
