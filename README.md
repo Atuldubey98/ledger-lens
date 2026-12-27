@@ -64,10 +64,10 @@ DB_PATH=./data/banking.db
 | `mock` | Local deterministic matcher | n/a | None |
 | `groq` | `https://api.groq.com/openai/v1/chat/completions` | `llama-3.3-70b-versatile` | `Authorization: Bearer` |
 | `gemini` | `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` | `gemini-2.0-flash` | `x-goog-api-key` |
-| `openrouter` | `https://openrouter.ai/api/v1/chat/completions` | `openai/gpt-4o-mini` | `Authorization: Bearer` |
+| `openrouter` | `https://openrouter.ai/api/v1/chat/completions` | `openrouter/free` | `Authorization: Bearer` |
 | `openai` | `https://api.openai.com/v1/chat/completions` | `gpt-4o-mini` | `Authorization: Bearer` |
 
-Leaving `LLM_API_KEY` blank safely activates the `mock` provider so the application runs offline with zero external credentials.
+Leaving `LLM_API_KEY` blank safely activates the `mock` provider so the application runs offline with zero external credentials. With `LLM_PROVIDER=openrouter` and `LLM_MODEL=openrouter/free`, OpenRouter automatically routes requests only to zero-cost models that support structured output.
 
 ## Database Schema & Seed Data
 

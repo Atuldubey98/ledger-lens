@@ -58,7 +58,7 @@ const PROVIDER_CONFIGS: Record<RemoteProviderName, ProviderEndpointConfig> = {
     extractContent: extractOpenAICompatibleContent
   },
   openrouter: {
-    defaultModel: 'openai/gpt-4o-mini',
+    defaultModel: 'openrouter/free',
     buildRequest: (systemPrompt, question, model, apiKey) => ({
       url: 'https://openrouter.ai/api/v1/chat/completions',
       headers: {
@@ -129,7 +129,19 @@ function parseJsonObject(raw: string): Record<string, unknown> {
     .replace(/^```\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  const parsed: unknown = JSON.parse(cleaned);
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start === -1 || end <= start) {
+      throw new Error('LLM response did not contain a JSON object.');
+    }
+    parsed = JSON.parse(cleaned.slice(start, end + 1));
+  }
+
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('LLM response was not a JSON object.');
   }
@@ -156,10 +168,29 @@ export class AxiosLLMProvider implements LLMProvider {
     const request = config.buildRequest(this.systemPrompt, question, this.model, this.apiKey);
 
     try {
-      const response = await axios.post(request.url, request.body, {
-        headers: request.headers,
-        timeout: 15000
-      });
+      let response;
+      try {
+        response = await axios.post(request.url, request.body, {
+          headers: request.headers,
+          timeout: 20000
+        });
+      } catch (err) {
+        if (
+          this.providerKey === 'openrouter' &&
+          axios.isAxiosError(err) &&
+          err.response?.status === 400 &&
+          'response_format' in request.body
+        ) {
+          const fallbackBody = { ...request.body };
+          delete fallbackBody.response_format;
+          response = await axios.post(request.url, fallbackBody, {
+            headers: request.headers,
+            timeout: 20000
+          });
+        } else {
+          throw err;
+        }
+      }
 
       const content = config.extractContent(response.data);
       if (!content) {
@@ -190,7 +221,13 @@ export class AxiosLLMProvider implements LLMProvider {
         provider: this.name,
         plan: jsonPlan
       };
-    } catch {
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        console.error(`LLM provider "${this.name}" request failed${status ? ` (HTTP ${status})` : ''}`);
+      } else {
+        console.error(`LLM provider "${this.name}" returned an invalid structured JSON plan`);
+      }
       return {
         status: 'rejected',
         reason: 'provider_error',
