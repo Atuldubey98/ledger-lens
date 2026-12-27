@@ -99,9 +99,11 @@ Additional commands:
 
 ## API Reference
 
-- `GET /api/health` — service status and active LLM provider
-- `GET /api/suggestions` — curated sample banking questions
-- `POST /api/query` — body `{ "question": "..." }` (max 500 chars)
+All endpoints are versioned under `/api/v1`:
+
+- `GET /api/v1/health` — service status, API version, and active LLM provider
+- `GET /api/v1/suggestions` — curated sample banking questions
+- `POST /api/v1/query` — body `{ "question": "..." }` (max 500 chars)
   - Returns structured JSON: `status`, `summary`, `visualizationType`, `kpis`, `columns`, `rows`, `chartData`, `chartConfig`, `executedQueryMeta` (plus `suggestions` and `rejectionReason` when rejected)
 
 ## Completed Functionality & Assumptions

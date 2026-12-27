@@ -95,22 +95,25 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     next();
   });
 
-  app.get('/api/health', (_req: Request, res: Response) => {
+  const v1Router = express.Router();
+
+  v1Router.get('/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
+      version: 'v1',
       provider: provider.name,
       timestamp: new Date().toISOString()
     });
   });
 
-  app.get('/api/suggestions', (_req: Request, res: Response) => {
+  v1Router.get('/suggestions', (_req: Request, res: Response) => {
     res.json({
       suggestions: SUGGESTED_QUESTIONS,
       provider: provider.name
     });
   });
 
-  app.post('/api/query', async (req: Request, res: Response, next: NextFunction) => {
+  v1Router.post('/query', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = queryRequestSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -148,6 +151,8 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
       next(error);
     }
   });
+
+  app.use('/api/v1', v1Router);
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({
