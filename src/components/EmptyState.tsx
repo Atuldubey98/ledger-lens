@@ -1,4 +1,4 @@
-import { BarChart3, PieChart, ShieldCheck, Table2, TrendingUp } from 'lucide-react';
+import { BarChart3, PieChart, Table2, TrendingUp } from 'lucide-react';
 
 interface EmptyStateProps {
   suggestions: string[];
@@ -15,11 +15,6 @@ const CAPABILITIES = [
 export function EmptyState({ suggestions, onSelectSuggestion }: EmptyStateProps) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center px-2 py-6 text-center sm:py-12">
-      <div className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 ring-1 ring-inset ring-teal-600/20">
-        <ShieldCheck className="h-3.5 w-3.5" />
-        Safe 4-Step Query Pipeline
-      </div>
-
       <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
         Ask questions about your banking portfolio
       </h2>
