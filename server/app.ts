@@ -115,9 +115,9 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     next();
   });
 
-  const v1Router = express.Router();
+  const appRouter = express.Router();
 
-  v1Router.get('/health', (_req: Request, res: Response) => {
+  appRouter.get('/api/v1/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
       version: 'v1',
@@ -126,15 +126,15 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     });
   });
 
-  v1Router.get('/suggestions', (_req: Request, res: Response) => {
+  appRouter.get('/api/v1/suggestions', (_req: Request, res: Response) => {
     res.json({
       suggestions: SUGGESTED_QUESTIONS,
       provider: provider.name
     });
   });
 
-  v1Router.post(
-    '/query',
+  appRouter.post(
+    '/api/v1/query',
     asyncHandler(async (req: Request, res: Response) => {
       const parsed = queryRequestSchema.parse(req.body);
       const db = getReadOnlyDb(config.dbPath);
@@ -146,7 +146,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     })
   );
 
-  app.use('/api/v1', v1Router);
+  app.use('/', appRouter);
 
   app.use('/api', (_req: Request, _res: Response, next: NextFunction) => {
     next(new NotFoundError());
