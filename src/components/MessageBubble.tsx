@@ -115,7 +115,7 @@ export function MessageBubble({ message, onSelectSuggestion }: MessageBubbleProp
             chartContainerRef={chartContainerRef}
           />
 
-          {response?.executedQueryMeta.parameterizedSql ? (
+          {response && response.status === 'ok' ? (
             <button
               type="button"
               onClick={() => setShowQueryMeta((prev) => !prev)}
@@ -134,30 +134,28 @@ export function MessageBubble({ message, onSelectSuggestion }: MessageBubbleProp
           ) : null}
         </div>
 
-        {showQueryMeta && response?.executedQueryMeta.parameterizedSql ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-900 p-3 text-[11px] text-slate-200">
-            <div className="mb-1.5 flex flex-wrap gap-x-3 gap-y-1 text-slate-400">
+        {showQueryMeta && response && response.status === 'ok' ? (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+            <span>
+              Dataset: <strong className="text-slate-900">{response.executedQueryMeta.table}</strong>
+            </span>
+            {response.executedQueryMeta.joins.length > 0 ? (
               <span>
-                Table: <strong className="text-slate-200">{response.executedQueryMeta.table}</strong>
-              </span>
-              {response.executedQueryMeta.joins.length > 0 ? (
-                <span>
-                  Joins:{' '}
-                  <strong className="text-slate-200">
-                    {response.executedQueryMeta.joins.join(', ')}
-                  </strong>
-                </span>
-              ) : null}
-              <span>
-                Provider:{' '}
-                <strong className="uppercase text-teal-400">
-                  {response.executedQueryMeta.provider}
+                Joined:{' '}
+                <strong className="text-slate-900">
+                  {response.executedQueryMeta.joins.join(', ')}
                 </strong>
               </span>
-            </div>
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-teal-200">
-              {response.executedQueryMeta.parameterizedSql}
-            </pre>
+            ) : null}
+            <span>
+              Intent: <strong className="text-slate-900">{response.executedQueryMeta.intent}</strong>
+            </span>
+            <span>
+              Provider:{' '}
+              <strong className="uppercase text-teal-700">
+                {response.executedQueryMeta.provider}
+              </strong>
+            </span>
           </div>
         ) : null}
       </article>

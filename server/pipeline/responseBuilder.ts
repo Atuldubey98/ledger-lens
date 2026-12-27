@@ -15,7 +15,6 @@ export interface QueryMeta {
   rowCount: number;
   executionMs: number;
   provider: string;
-  parameterizedSql: string;
   secondaryView: SecondaryViewType;
   title?: string;
   description?: string;
@@ -65,7 +64,6 @@ export function buildRejectedResponse(input: RejectedResponseInput): QueryPipeli
       rowCount: 0,
       executionMs: input.executionMs ?? 0,
       provider: input.provider,
-      parameterizedSql: '',
       secondaryView: 'none',
       title: input.title
     }

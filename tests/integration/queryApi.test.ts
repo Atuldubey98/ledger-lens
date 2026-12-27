@@ -60,7 +60,7 @@ describe('POST /api/v1/query integration', () => {
     expect(res.body.chartConfig.yKeys).toEqual(['Retail', 'SME', 'Corporate']);
     expect(res.body.chartData).toHaveLength(6);
     expect(res.body.kpis.length).toBeGreaterThanOrEqual(4);
-    expect(res.body.executedQueryMeta.parameterizedSql).toContain('LIMIT ?');
+    expect(res.body.executedQueryMeta.parameterizedSql).toBeUndefined();
   });
 
   it('answers branch rejection rates sorted descending', async () => {

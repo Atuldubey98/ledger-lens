@@ -129,7 +129,6 @@ export async function executeQueryPipeline(
       rowCount: rows.length,
       executionMs,
       provider: planResult.provider,
-      parameterizedSql: built.sql,
       secondaryView: validatedPlan.secondaryView,
       title: validatedPlan.title,
       description: validatedPlan.description

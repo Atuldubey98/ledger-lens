@@ -37,7 +37,6 @@ export interface QueryMeta {
   rowCount: number;
   executionMs: number;
   provider: string;
-  parameterizedSql: string;
   secondaryView: SecondaryViewType;
   title?: string;
   description?: string;
