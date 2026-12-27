@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -7,10 +7,45 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { loadConfig, type AppConfig } from './config.js';
 import { getReadOnlyDb } from './db/connection.js';
+import { AppError, NotFoundError, QueryRejectedError } from './errors.js';
 import { createLLMProvider } from './llm/factory.js';
 import type { LLMProvider } from './llm/types.js';
 import { SUGGESTED_QUESTIONS } from './pipeline/allowlist.js';
 import { executeQueryPipeline } from './pipeline/executePipeline.js';
+
+function asyncHandler(
+  handler: (req: Request, res: Response, next: NextFunction) => Promise<void>
+): RequestHandler {
+  return (req, res, next) => {
+    handler(req, res, next).catch(next);
+  };
+}
+
+function buildInvalidInputResponse(message: string, providerName: string) {
+  return {
+    status: 'rejected' as const,
+    summary: message,
+    visualizationType: 'text' as const,
+    kpis: [],
+    columns: [],
+    rows: [],
+    chartData: [],
+    chartConfig: null,
+    suggestions: SUGGESTED_QUESTIONS,
+    rejectionReason: 'invalid_input',
+    executedQueryMeta: {
+      intent: 'invalid_input',
+      table: 'none',
+      joins: [],
+      rowCount: 0,
+      executionMs: 0,
+      provider: providerName,
+      parameterizedSql: '',
+      secondaryView: 'none' as const,
+      title: 'Invalid Question'
+    }
+  };
+}
 
 const queryRequestSchema = z.object({
   question: z
@@ -113,52 +148,23 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     });
   });
 
-  v1Router.post('/query', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const parsed = queryRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        const message = parsed.error.issues[0]?.message ?? 'Invalid request body.';
-        res.status(400).json({
-          status: 'rejected',
-          summary: message,
-          visualizationType: 'text',
-          kpis: [],
-          columns: [],
-          rows: [],
-          chartData: [],
-          chartConfig: null,
-          suggestions: SUGGESTED_QUESTIONS,
-          rejectionReason: 'invalid_input',
-          executedQueryMeta: {
-            intent: 'invalid_input',
-            table: 'none',
-            joins: [],
-            rowCount: 0,
-            executionMs: 0,
-            provider: provider.name,
-            parameterizedSql: '',
-            secondaryView: 'none',
-            title: 'Invalid Question'
-          }
-        });
-        return;
-      }
-
+  v1Router.post(
+    '/query',
+    asyncHandler(async (req: Request, res: Response) => {
+      const parsed = queryRequestSchema.parse(req.body);
       const db = getReadOnlyDb(config.dbPath);
-      const result = await executeQueryPipeline(parsed.data.question, provider, db);
-      res.status(result.status === 'ok' ? 200 : 422).json(result);
-    } catch (error) {
-      next(error);
-    }
-  });
+      const result = await executeQueryPipeline(parsed.question, provider, db);
+      if (result.status === 'rejected') {
+        throw new QueryRejectedError(result);
+      }
+      res.status(200).json(result);
+    })
+  );
 
   app.use('/api/v1', v1Router);
 
-  app.use('/api', (_req: Request, res: Response) => {
-    res.status(404).json({
-      status: 'error',
-      summary: 'API endpoint not found.'
-    });
+  app.use('/api', (_req: Request, _res: Response, next: NextFunction) => {
+    next(new NotFoundError());
   });
 
   const clientDistDir = path.resolve(process.cwd(), 'dist/client');
@@ -170,6 +176,25 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof QueryRejectedError) {
+      res.status(err.statusCode).json(err.response);
+      return;
+    }
+
+    if (err instanceof z.ZodError) {
+      const message = err.issues[0]?.message ?? 'Invalid request body.';
+      res.status(400).json(buildInvalidInputResponse(message, provider.name));
+      return;
+    }
+
+    if (err instanceof AppError) {
+      res.status(err.statusCode).json({
+        status: 'error',
+        summary: err.message
+      });
+      return;
+    }
+
     const isJsonError =
       err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400;
     if (isJsonError) {

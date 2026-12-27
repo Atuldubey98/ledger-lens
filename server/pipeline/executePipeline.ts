@@ -46,18 +46,6 @@ export interface QueryPipelineResponse {
   rejectionReason?: string;
 }
 
-export class QueryRejectedError extends Error {
-  public readonly statusCode: number;
-  public readonly reason: string;
-
-  constructor(message: string, reason: string, statusCode = 400) {
-    super(message);
-    this.name = 'QueryRejectedError';
-    this.reason = reason;
-    this.statusCode = statusCode;
-  }
-}
-
 export async function executeQueryPipeline(
   question: string,
   provider: LLMProvider,
