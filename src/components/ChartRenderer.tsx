@@ -97,7 +97,10 @@ export function ChartRenderer({
     (visualizationType === 'kpi' || secondaryView === 'kpi' || (visualizationType === 'table' && kpis.length > 0));
 
   const showTable =
-    rows.length > 0 && (visualizationType === 'table' || secondaryView === 'table');
+    rows.length > 0 &&
+    (visualizationType === 'table' ||
+      secondaryView === 'table' ||
+      (visualizationType === 'kpi' && rows.length > 1));
 
   const yKeys = chartConfig
     ? chartConfig.pivoted
@@ -151,7 +154,7 @@ export function ChartRenderer({
                   ))}
                 </LineChart>
               ) : visualizationType === 'bar' ? (
-                <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 20 }}>
+                <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: chartData.length > 5 ? 36 : 12 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey={chartConfig.xKey}
@@ -162,9 +165,9 @@ export function ChartRenderer({
                     tick={{ fontSize: 11, fill: '#475569' }}
                     stroke="#cbd5e1"
                     interval={0}
-                    angle={chartData.length > 5 ? -25 : 0}
+                    angle={chartData.length > 5 ? -28 : 0}
                     textAnchor={chartData.length > 5 ? 'end' : 'middle'}
-                    height={chartData.length > 5 ? 58 : 32}
+                    height={chartData.length > 5 ? 74 : 34}
                   />
                   <YAxis
                     tickFormatter={(val) => formatAxisTick(val, chartConfig.valueFormat)}

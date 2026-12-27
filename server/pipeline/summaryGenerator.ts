@@ -130,34 +130,44 @@ export function buildKpisAndSummary(
     return { kpis, summary };
   }
 
-  if (plan.intent === 'branch_rejection_rates') {
-    const highest = rows[0];
-    const lowest = rows[rows.length - 1];
+  const isRejectionRateView =
+    plan.intent.includes('rejection') ||
+    plan.metrics.some((m) => m.agg === 'REJECTION_RATE' || m.agg === 'APPROVAL_RATE') ||
+    primaryMetric.format === 'percent';
+
+  if (isRejectionRateView && rows.length > 1) {
+    const sorted = [...rows].sort(
+      (a, b) => toNum(b[primaryMetric.key]) - toNum(a[primaryMetric.key])
+    );
+    const highest = sorted[0];
+    const lowest = sorted[sorted.length - 1];
     const avgRate =
       rows.reduce((acc, row) => acc + toNum(row[primaryMetric.key]), 0) / rows.length;
-    const totalAppsCol = metricCols.find((col) => col.key !== primaryMetric.key);
+    const totalAppsCol = metricCols.find(
+      (col) => col.key !== primaryMetric.key && col.format === 'integer'
+    );
     const totalApps = totalAppsCol
       ? rows.reduce((acc, row) => acc + toNum(row[totalAppsCol.key]), 0)
       : 0;
 
     kpis.push(
       {
-        label: 'Highest Rejection Rate',
+        label: `Highest ${primaryMetric.label}`,
         value: toNum(highest[primaryMetric.key]),
         formattedValue: formatValue(toNum(highest[primaryMetric.key]), 'percent'),
         sublabel: String(highest[groupCols[0].key])
       },
       {
-        label: 'Lowest Rejection Rate',
+        label: `Lowest ${primaryMetric.label}`,
         value: toNum(lowest[primaryMetric.key]),
         formattedValue: formatValue(toNum(lowest[primaryMetric.key]), 'percent'),
         sublabel: String(lowest[groupCols[0].key])
       },
       {
-        label: 'Average Across Branches',
+        label: 'Average Across Groups',
         value: avgRate,
         formattedValue: formatValue(avgRate, 'percent'),
-        sublabel: `${rows.length} branches`
+        sublabel: `${rows.length} groups`
       }
     );
     if (totalAppsCol) {
@@ -168,7 +178,7 @@ export function buildKpisAndSummary(
       });
     }
 
-    const summary = `${String(highest[groupCols[0].key])} has the highest onboarding rejection rate at ${formatValue(toNum(highest[primaryMetric.key]), 'percent')}, compared with ${formatValue(avgRate, 'percent')} across all ${rows.length} branches. ${String(lowest[groupCols[0].key])} performs best with a ${formatValue(toNum(lowest[primaryMetric.key]), 'percent')} rejection rate.`;
+    const summary = `${String(highest[groupCols[0].key])} has the highest ${primaryMetric.label.toLowerCase()} at ${formatValue(toNum(highest[primaryMetric.key]), 'percent')}, compared with ${formatValue(avgRate, 'percent')} across all ${rows.length} groups. ${String(lowest[groupCols[0].key])} is lowest at ${formatValue(toNum(lowest[primaryMetric.key]), 'percent')}.`;
     return { kpis, summary };
   }
 

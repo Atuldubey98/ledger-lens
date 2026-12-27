@@ -83,4 +83,30 @@ describe('normalizeChartData', () => {
       { name: 'Transactions', value: 1608 }
     ]);
   });
+
+  it('never sums percent metrics into a total KPI regardless of intent name', () => {
+    const plan = validateQueryPlan({
+      intent: 'custom_branch_rates',
+      table: 'onboarding_applications',
+      joins: [{ table: 'branches', type: 'INNER' }],
+      metrics: [
+        { agg: 'REJECTION_RATE', table: 'onboarding_applications', column: 'status', alias: 'rejection_rate' }
+      ],
+      groupBy: [{ table: 'branches', column: 'name', alias: 'branch_name' }],
+      visualizationType: 'bar'
+    });
+
+    const { columns } = buildParameterizedSql(plan);
+    const rows = [
+      { branch_name: 'Harbor District', rejection_rate: 35.2 },
+      { branch_name: 'Downtown HQ', rejection_rate: 11.4 }
+    ];
+
+    const normalized = normalizeChartData(plan, rows, columns);
+    const { kpis } = buildKpisAndSummary(plan, rows, columns, normalized);
+    expect(kpis.some((k) => k.label.toLowerCase().includes('total'))).toBe(false);
+    expect(kpis[0].formattedValue).toBe('35.2%');
+    expect(kpis[1].formattedValue).toBe('11.4%');
+    expect(kpis[2].formattedValue).toBe('23.3%');
+  });
 });

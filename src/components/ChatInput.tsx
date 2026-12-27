@@ -47,10 +47,10 @@ export function ChatInput({
             onKeyDown={handleKeyDown}
             maxLength={maxLength}
             rows={1}
-            placeholder="Ask a banking question (e.g., Show monthly onboarding by segment)..."
+            placeholder="Ask a banking question..."
             aria-label="Banking analytics question"
             disabled={loading}
-            className="max-h-28 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            className="max-h-28 min-h-[40px] flex-1 resize-none overflow-y-auto bg-transparent px-2.5 py-2 text-sm leading-6 text-slate-900 placeholder:truncate placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           />
           <button
             type="submit"
