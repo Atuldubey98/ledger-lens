@@ -219,6 +219,32 @@ describe('validateQueryPlan', () => {
       })
     ).toThrow(QueryValidationError);
   });
+
+  it('deduplicates redundant columns matching groupBy on aggregated queries while rejecting conflicting aliases', () => {
+    const validated = validateQueryPlan({
+      intent: 'transactions_by_category',
+      table: 'transactions',
+      columns: [{ table: 'transactions', column: 'category', alias: 'category' }],
+      groupBy: [{ table: 'transactions', column: 'category', alias: 'category' }],
+      metrics: [{ agg: 'SUM', table: 'transactions', column: 'amount', alias: 'total_amount' }],
+      visualizationType: 'bar'
+    });
+
+    expect(validated.columns).toHaveLength(0);
+    expect(validated.groupBy).toHaveLength(1);
+    expect(validated.metrics).toHaveLength(1);
+
+    expect(() =>
+      validateQueryPlan({
+        intent: 'alias_collision',
+        table: 'transactions',
+        columns: [{ table: 'transactions', column: 'type', alias: 'category' }],
+        groupBy: [{ table: 'transactions', column: 'category', alias: 'category' }],
+        metrics: [{ agg: 'SUM', table: 'transactions', column: 'amount', alias: 'total_amount' }],
+        visualizationType: 'bar'
+      })
+    ).toThrow(QueryValidationError);
+  });
 });
 
 describe('detectUnsafePrompt', () => {

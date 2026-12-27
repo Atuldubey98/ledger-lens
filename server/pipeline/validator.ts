@@ -192,7 +192,24 @@ export function validateQueryPlan(rawPlan: unknown): ValidatedQueryPlan {
 
   const declaredAliases = new Set<string>();
 
-  const validatedColumns: ValidatedSelectColumn[] = plan.columns.map((item) => {
+  const groupByKeys = new Set(
+    plan.groupBy.map((item) => `${item.table}.${item.column}:${item.alias}`)
+  );
+  const groupByAliases = new Set(plan.groupBy.map((item) => item.alias));
+
+  const effectivePlanColumns =
+    plan.metrics.length > 0
+      ? plan.columns.filter(
+          (item) =>
+            !groupByKeys.has(`${item.table}.${item.column}:${item.alias}`) &&
+            !(
+              groupByAliases.has(item.alias) &&
+              plan.groupBy.some((g) => g.table === item.table && g.column === item.column)
+            )
+        )
+      : plan.columns;
+
+  const validatedColumns: ValidatedSelectColumn[] = effectivePlanColumns.map((item) => {
     assertSafeIdentifier(item.alias, 'column alias');
     if (declaredAliases.has(item.alias)) {
       throw new QueryValidationError(`Duplicate alias "${item.alias}".`, 'DUPLICATE_ALIAS');

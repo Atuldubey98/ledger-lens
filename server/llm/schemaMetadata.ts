@@ -53,6 +53,7 @@ export function buildSchemaSystemPrompt(): string {
     '  "description": "One-sentence description",',
     '  "pivot": true_or_false',
     '}',
+    'For aggregated/grouped queries, leave "columns": [] and use only "groupBy" and "metrics".',
     'For row-level listing queries (e.g., "list a few customers"), populate "columns", leave "metrics": [] and "groupBy": [], and set "visualizationType": "table".',
     'Use REJECTION_RATE or APPROVAL_RATE only on onboarding_applications with column "status".',
     'For 2D breakdowns such as monthly onboarding by segment, set pivot to true and include 2 groupBy items (date bucket first, category second).',
