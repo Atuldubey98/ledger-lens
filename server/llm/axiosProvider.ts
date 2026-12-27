@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { LLMProviderName } from '../config.js';
+import { logger } from '../logger.js';
 import { buildSchemaSystemPrompt } from './schemaMetadata.js';
 import type { LLMPlanResult, LLMProvider } from './types.js';
 
@@ -166,6 +167,12 @@ export class AxiosLLMProvider implements LLMProvider {
   public async generateQueryPlan(question: string): Promise<LLMPlanResult> {
     const config = PROVIDER_CONFIGS[this.providerKey];
     const request = config.buildRequest(this.systemPrompt, question, this.model, this.apiKey);
+    const startedAt = Date.now();
+
+    logger.debug('Calling LLM provider', {
+      provider: this.name,
+      model: this.model
+    });
 
     try {
       let response;
@@ -181,6 +188,10 @@ export class AxiosLLMProvider implements LLMProvider {
           err.response?.status === 400 &&
           'response_format' in request.body
         ) {
+          logger.warn('OpenRouter rejected response_format, retrying without it', {
+            provider: this.name,
+            model: this.model
+          });
           const fallbackBody = { ...request.body };
           delete fallbackBody.response_format;
           response = await axios.post(request.url, fallbackBody, {
@@ -194,6 +205,11 @@ export class AxiosLLMProvider implements LLMProvider {
 
       const content = config.extractContent(response.data);
       if (!content) {
+        logger.warn('LLM provider returned empty content', {
+          provider: this.name,
+          model: this.model,
+          durationMs: Date.now() - startedAt
+        });
         return {
           status: 'rejected',
           reason: 'provider_error',
@@ -203,6 +219,13 @@ export class AxiosLLMProvider implements LLMProvider {
       }
 
       const jsonPlan = parseJsonObject(content);
+      logger.info('LLM query plan generated', {
+        provider: this.name,
+        model: this.model,
+        durationMs: Date.now() - startedAt,
+        rejected: jsonPlan.rejected === true
+      });
+
       if (jsonPlan.rejected === true) {
         const message =
           typeof jsonPlan.message === 'string' && jsonPlan.message.trim().length > 0
@@ -223,10 +246,20 @@ export class AxiosLLMProvider implements LLMProvider {
       };
     } catch (err) {
       if (axios.isAxiosError(err)) {
-        const status = err.response?.status;
-        console.error(`LLM provider "${this.name}" request failed${status ? ` (HTTP ${status})` : ''}`);
+        logger.error('LLM provider request failed', {
+          provider: this.name,
+          model: this.model,
+          statusCode: err.response?.status,
+          code: err.code,
+          durationMs: Date.now() - startedAt
+        });
       } else {
-        console.error(`LLM provider "${this.name}" returned an invalid structured JSON plan`);
+        logger.error('LLM provider returned invalid JSON plan', {
+          provider: this.name,
+          model: this.model,
+          error: err instanceof Error ? err.message : 'Unknown error',
+          durationMs: Date.now() - startedAt
+        });
       }
       return {
         status: 'rejected',

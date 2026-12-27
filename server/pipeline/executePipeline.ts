@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { performance } from 'node:perf_hooks';
 import type { LLMProvider } from '../llm/types.js';
+import { logger } from '../logger.js';
 import { normalizeChartData, type DataRow } from './chartNormalizer.js';
 import {
   buildRejectedResponse,
@@ -27,6 +28,10 @@ export async function executeQueryPipeline(
 
   const unsafeCheck = detectUnsafePrompt(question);
   if (unsafeCheck.unsafe) {
+    logger.warn('Unsafe prompt blocked', {
+      provider: provider.name,
+      executionMs: elapsedMs()
+    });
     return buildRejectedResponse({
       summary: unsafeCheck.reason ?? 'Disallowed request detected.',
       reason: 'unsafe',
@@ -39,6 +44,11 @@ export async function executeQueryPipeline(
 
   const planResult = await provider.generateQueryPlan(question);
   if (planResult.status === 'rejected') {
+    logger.warn('LLM rejected query plan', {
+      provider: planResult.provider,
+      reason: planResult.reason,
+      executionMs: elapsedMs()
+    });
     return buildRejectedResponse({
       summary: planResult.message,
       reason: planResult.reason,
@@ -55,6 +65,18 @@ export async function executeQueryPipeline(
   try {
     validatedPlan = validateQueryPlan(planResult.plan);
   } catch (error) {
+    if (error instanceof QueryValidationError) {
+      logger.warn('Query plan validation failed', {
+        provider: planResult.provider,
+        code: error.code,
+        detail: error.message
+      });
+    } else {
+      logger.error('Unexpected query plan validation error', {
+        provider: planResult.provider,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
     const summary =
       error instanceof QueryValidationError
         ? `The generated query plan failed safety validation (${error.code}). Please try rephrasing your question.`
@@ -80,6 +102,15 @@ export async function executeQueryPipeline(
     normalized
   );
 
+  const executionMs = elapsedMs();
+  logger.info('Query executed', {
+    provider: planResult.provider,
+    intent: validatedPlan.intent,
+    table: validatedPlan.baseTable,
+    rowCount: rows.length,
+    executionMs
+  });
+
   return buildSuccessResponse({
     summary,
     visualizationType: validatedPlan.visualizationType,
@@ -93,7 +124,7 @@ export async function executeQueryPipeline(
       table: validatedPlan.baseTable,
       joins: validatedPlan.joins.map((j) => j.edge.toTable),
       rowCount: rows.length,
-      executionMs: elapsedMs(),
+      executionMs,
       provider: planResult.provider,
       parameterizedSql: built.sql,
       secondaryView: validatedPlan.secondaryView,

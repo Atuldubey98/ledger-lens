@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { loadConfig, type AppConfig } from './config.js';
 import { getReadOnlyDb } from './db/connection.js';
 import { AppError, NotFoundError, QueryRejectedError } from './errors.js';
+import { logger } from './logger.js';
 import { createLLMProvider } from './llm/factory.js';
 import type { LLMProvider } from './llm/types.js';
 import { SUGGESTED_QUESTIONS } from './pipeline/allowlist.js';
@@ -100,8 +101,17 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     }
   });
 
-  app.use('/api', apiLimiter, (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', apiLimiter, (req: Request, res: Response, next: NextFunction) => {
+    const startedAt = Date.now();
     res.setHeader('Cache-Control', 'no-store');
+    res.on('finish', () => {
+      logger.info('HTTP request completed', {
+        method: req.method,
+        path: req.originalUrl,
+        statusCode: res.statusCode,
+        durationMs: Date.now() - startedAt
+      });
+    });
     next();
   });
 
@@ -150,14 +160,25 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     });
   }
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof QueryRejectedError) {
+      logger.warn('Query rejected', {
+        path: req.originalUrl,
+        statusCode: err.statusCode,
+        reason: err.response.rejectionReason,
+        summary: err.response.summary
+      });
       res.status(err.statusCode).json(err.response);
       return;
     }
 
     if (err instanceof z.ZodError) {
       const message = err.issues[0]?.message ?? 'Invalid request body.';
+      logger.warn('Request validation failed', {
+        path: req.originalUrl,
+        statusCode: 400,
+        issue: message
+      });
       res.status(400).json(
         buildRejectedResponse({
           summary: message,
@@ -170,6 +191,12 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     }
 
     if (err instanceof AppError) {
+      logger.warn('Handled API error', {
+        path: req.originalUrl,
+        statusCode: err.statusCode,
+        code: err.code,
+        message: err.message
+      });
       res.status(err.statusCode).json({
         status: 'error',
         summary: err.message
@@ -180,6 +207,10 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     const isJsonError =
       err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400;
     if (isJsonError) {
+      logger.warn('Malformed JSON body', {
+        path: req.originalUrl,
+        statusCode: 400
+      });
       res.status(400).json({
         status: 'error',
         summary: 'Malformed JSON request body.'
@@ -187,7 +218,10 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
       return;
     }
 
-    console.error('Unhandled API error');
+    logger.error('Unhandled API error', {
+      path: req.originalUrl,
+      error: err instanceof Error ? err.message : 'Unknown error'
+    });
     res.status(500).json({
       status: 'error',
       summary: 'An unexpected error occurred while processing your banking query.'

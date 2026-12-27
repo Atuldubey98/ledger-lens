@@ -44,7 +44,17 @@ export interface AppConfig {
   dbPath: string;
   rateLimitWindowMs: number;
   rateLimitMax: number;
+  logLevel: 'debug' | 'info' | 'warn' | 'error';
   isProduction: boolean;
+}
+
+const VALID_LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
+
+function parseLogLevel(raw: string | undefined): 'debug' | 'info' | 'warn' | 'error' {
+  const normalized = (raw ?? 'info').trim().toLowerCase();
+  return VALID_LOG_LEVELS.has(normalized)
+    ? (normalized as 'debug' | 'info' | 'warn' | 'error')
+    : 'info';
 }
 
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -63,6 +73,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dbPath: (process.env.DB_PATH ?? './data/banking.db').trim() || './data/banking.db',
     rateLimitWindowMs: parsePositiveInt(process.env.RATE_LIMIT_WINDOW_MS, 60000),
     rateLimitMax: parsePositiveInt(process.env.RATE_LIMIT_MAX, 60),
+    logLevel: parseLogLevel(process.env.LOG_LEVEL),
     isProduction: process.env.NODE_ENV === 'production',
     ...overrides
   };
