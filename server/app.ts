@@ -12,38 +12,13 @@ import { createLLMProvider } from './llm/factory.js';
 import type { LLMProvider } from './llm/types.js';
 import { SUGGESTED_QUESTIONS } from './pipeline/allowlist.js';
 import { executeQueryPipeline } from './pipeline/executePipeline.js';
+import { buildRejectedResponse } from './pipeline/responseBuilder.js';
 
 function asyncHandler(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<void>
 ): RequestHandler {
   return (req, res, next) => {
     handler(req, res, next).catch(next);
-  };
-}
-
-function buildInvalidInputResponse(message: string, providerName: string) {
-  return {
-    status: 'rejected' as const,
-    summary: message,
-    visualizationType: 'text' as const,
-    kpis: [],
-    columns: [],
-    rows: [],
-    chartData: [],
-    chartConfig: null,
-    suggestions: SUGGESTED_QUESTIONS,
-    rejectionReason: 'invalid_input',
-    executedQueryMeta: {
-      intent: 'invalid_input',
-      table: 'none',
-      joins: [],
-      rowCount: 0,
-      executionMs: 0,
-      provider: providerName,
-      parameterizedSql: '',
-      secondaryView: 'none' as const,
-      title: 'Invalid Question'
-    }
   };
 }
 
@@ -183,7 +158,14 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
 
     if (err instanceof z.ZodError) {
       const message = err.issues[0]?.message ?? 'Invalid request body.';
-      res.status(400).json(buildInvalidInputResponse(message, provider.name));
+      res.status(400).json(
+        buildRejectedResponse({
+          summary: message,
+          reason: 'invalid_input',
+          title: 'Invalid Question',
+          provider: provider.name
+        })
+      );
       return;
     }
 

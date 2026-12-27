@@ -1,50 +1,21 @@
 import type Database from 'better-sqlite3';
 import { performance } from 'node:perf_hooks';
 import type { LLMProvider } from '../llm/types.js';
+import { normalizeChartData, type DataRow } from './chartNormalizer.js';
 import {
-  SUGGESTED_QUESTIONS,
-  type SecondaryViewType,
-  type VisualizationType
-} from './allowlist.js';
-import {
-  normalizeChartData,
-  type ChartConfig,
-  type DataRow
-} from './chartNormalizer.js';
-import { buildParameterizedSql, type ColumnMeta } from './sqlBuilder.js';
-import { buildKpisAndSummary, type KpiCard } from './summaryGenerator.js';
+  buildRejectedResponse,
+  buildSuccessResponse,
+  type QueryPipelineResponse
+} from './responseBuilder.js';
+import { buildParameterizedSql } from './sqlBuilder.js';
+import { buildKpisAndSummary } from './summaryGenerator.js';
 import {
   QueryValidationError,
   detectUnsafePrompt,
   validateQueryPlan
 } from './validator.js';
 
-export interface QueryMeta {
-  intent: string;
-  table: string;
-  joins: string[];
-  rowCount: number;
-  executionMs: number;
-  provider: string;
-  parameterizedSql: string;
-  secondaryView: SecondaryViewType;
-  title?: string;
-  description?: string;
-}
-
-export interface QueryPipelineResponse {
-  status: 'ok' | 'rejected';
-  summary: string;
-  visualizationType: VisualizationType;
-  kpis: KpiCard[];
-  columns: ColumnMeta[];
-  rows: DataRow[];
-  chartData: DataRow[];
-  chartConfig: ChartConfig | null;
-  executedQueryMeta: QueryMeta;
-  suggestions?: readonly string[];
-  rejectionReason?: string;
-}
+export type { QueryMeta, QueryPipelineResponse } from './responseBuilder.js';
 
 export async function executeQueryPipeline(
   question: string,
@@ -52,95 +23,49 @@ export async function executeQueryPipeline(
   db: Database.Database
 ): Promise<QueryPipelineResponse> {
   const startedAt = performance.now();
+  const elapsedMs = () => Number((performance.now() - startedAt).toFixed(2));
 
   const unsafeCheck = detectUnsafePrompt(question);
   if (unsafeCheck.unsafe) {
-    return {
-      status: 'rejected',
+    return buildRejectedResponse({
       summary: unsafeCheck.reason ?? 'Disallowed request detected.',
-      visualizationType: 'text',
-      kpis: [],
-      columns: [],
-      rows: [],
-      chartData: [],
-      chartConfig: null,
-      suggestions: SUGGESTED_QUESTIONS,
-      rejectionReason: 'unsafe',
-      executedQueryMeta: {
-        intent: 'blocked_unsafe_prompt',
-        table: 'none',
-        joins: [],
-        rowCount: 0,
-        executionMs: Number((performance.now() - startedAt).toFixed(2)),
-        provider: provider.name,
-        parameterizedSql: '',
-        secondaryView: 'none',
-        title: 'Query Blocked for Safety'
-      }
-    };
+      reason: 'unsafe',
+      intent: 'blocked_unsafe_prompt',
+      title: 'Query Blocked for Safety',
+      provider: provider.name,
+      executionMs: elapsedMs()
+    });
   }
 
   const planResult = await provider.generateQueryPlan(question);
   if (planResult.status === 'rejected') {
-    return {
-      status: 'rejected',
+    return buildRejectedResponse({
       summary: planResult.message,
-      visualizationType: 'text',
-      kpis: [],
-      columns: [],
-      rows: [],
-      chartData: [],
-      chartConfig: null,
-      suggestions: SUGGESTED_QUESTIONS,
-      rejectionReason: planResult.reason,
-      executedQueryMeta: {
-        intent: planResult.reason,
-        table: 'none',
-        joins: [],
-        rowCount: 0,
-        executionMs: Number((performance.now() - startedAt).toFixed(2)),
-        provider: planResult.provider,
-        parameterizedSql: '',
-        secondaryView: 'none',
-        title:
-          planResult.reason === 'provider_error'
-            ? 'Provider Unavailable'
-            : 'Question Outside Banking Scope'
-      }
-    };
+      reason: planResult.reason,
+      title:
+        planResult.reason === 'provider_error'
+          ? 'Provider Unavailable'
+          : 'Question Outside Banking Scope',
+      provider: planResult.provider,
+      executionMs: elapsedMs()
+    });
   }
 
   let validatedPlan;
   try {
     validatedPlan = validateQueryPlan(planResult.plan);
   } catch (error) {
-    const message =
+    const summary =
       error instanceof QueryValidationError
         ? `The generated query plan failed safety validation (${error.code}). Please try rephrasing your question.`
         : 'The generated query plan failed validation.';
-    return {
-      status: 'rejected',
-      summary: message,
-      visualizationType: 'text',
-      kpis: [],
-      columns: [],
-      rows: [],
-      chartData: [],
-      chartConfig: null,
-      suggestions: SUGGESTED_QUESTIONS,
-      rejectionReason: 'validation_failed',
-      executedQueryMeta: {
-        intent: 'validation_failed',
-        table: 'none',
-        joins: [],
-        rowCount: 0,
-        executionMs: Number((performance.now() - startedAt).toFixed(2)),
-        provider: planResult.provider,
-        parameterizedSql: '',
-        secondaryView: 'none',
-        title: 'Plan Rejected by Guardrails'
-      }
-    };
+    return buildRejectedResponse({
+      summary,
+      reason: 'validation_failed',
+      title: 'Plan Rejected by Guardrails',
+      provider: planResult.provider,
+      executionMs: elapsedMs()
+    });
   }
 
   const built = buildParameterizedSql(validatedPlan);
@@ -155,10 +80,7 @@ export async function executeQueryPipeline(
     normalized
   );
 
-  const executionMs = Number((performance.now() - startedAt).toFixed(2));
-
-  return {
-    status: 'ok',
+  return buildSuccessResponse({
     summary,
     visualizationType: validatedPlan.visualizationType,
     kpis,
@@ -171,12 +93,12 @@ export async function executeQueryPipeline(
       table: validatedPlan.baseTable,
       joins: validatedPlan.joins.map((j) => j.edge.toTable),
       rowCount: rows.length,
-      executionMs,
+      executionMs: elapsedMs(),
       provider: planResult.provider,
       parameterizedSql: built.sql,
       secondaryView: validatedPlan.secondaryView,
       title: validatedPlan.title,
       description: validatedPlan.description
     }
-  };
+  });
 }

@@ -1,4 +1,8 @@
-import type { QueryPipelineResponse } from './pipeline/executePipeline.js';
+import {
+  buildRejectedResponse,
+  type QueryPipelineResponse,
+  type RejectedResponseInput
+} from './pipeline/responseBuilder.js';
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -30,5 +34,9 @@ export class QueryRejectedError extends AppError {
   constructor(response: QueryPipelineResponse, statusCode = 422) {
     super(response.summary, statusCode, response.rejectionReason ?? 'QUERY_REJECTED');
     this.response = response;
+  }
+
+  public static fromInput(input: RejectedResponseInput, statusCode = 422): QueryRejectedError {
+    return new QueryRejectedError(buildRejectedResponse(input), statusCode);
   }
 }
