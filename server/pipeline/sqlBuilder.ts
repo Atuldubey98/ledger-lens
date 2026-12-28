@@ -40,10 +40,13 @@ export function buildParameterizedSql(plan: ValidatedQueryPlan): BuiltQuery {
   const params: SqlParam[] = [];
   const selectParts: string[] = [];
   const groupByParts: string[] = [];
+  const orderExprByAlias = new Map<string, string>();
   const columns: ColumnMeta[] = [];
 
   for (const col of plan.columns) {
-    selectParts.push(`${col.table}.${col.columnDef.name} AS ${col.alias}`);
+    const colExpr = `${col.table}.${col.columnDef.name}`;
+    selectParts.push(`${colExpr} AS ${col.alias}`);
+    orderExprByAlias.set(col.alias, colExpr);
     columns.push({
       key: col.alias,
       label: col.label,
@@ -58,8 +61,9 @@ export function buildParameterizedSql(plan: ValidatedQueryPlan): BuiltQuery {
         ? `strftime('%Y-%m', ${group.table}.${group.columnDef.name})`
         : `${group.table}.${group.columnDef.name}`;
     selectParts.push(`${colExpr} AS ${group.alias}`);
+    orderExprByAlias.set(group.alias, colExpr);
     if (plan.metrics.length > 0) {
-      groupByParts.push(group.alias);
+      groupByParts.push(colExpr);
     }
     columns.push({
       key: group.alias,
@@ -72,6 +76,7 @@ export function buildParameterizedSql(plan: ValidatedQueryPlan): BuiltQuery {
   for (const metric of plan.metrics) {
     const expr = buildMetricExpression(metric);
     selectParts.push(`${expr} AS ${metric.alias}`);
+    orderExprByAlias.set(metric.alias, expr);
     columns.push({
       key: metric.alias,
       label: metric.label,
@@ -116,7 +121,10 @@ export function buildParameterizedSql(plan: ValidatedQueryPlan): BuiltQuery {
   }
 
   if (plan.orderBy.length > 0) {
-    const orderParts = plan.orderBy.map((item) => `${item.field} ${item.direction}`);
+    const orderParts = plan.orderBy.map((item) => {
+      const expr = orderExprByAlias.get(item.field) ?? item.field;
+      return `${expr} ${item.direction}`;
+    });
     sqlLines.push(`ORDER BY ${orderParts.join(', ')}`);
   }
 

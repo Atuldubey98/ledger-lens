@@ -55,9 +55,11 @@ export function buildSchemaSystemPrompt(): string {
     '}',
     'For aggregated/grouped queries, leave "columns": [] and use only "groupBy" and "metrics".',
     'For row-level listing queries (e.g., "list a few customers"), populate "columns", leave "metrics": [] and "groupBy": [], and set "visualizationType": "table".',
+    'Every table referenced in "columns", "metrics", "groupBy", or "filters" MUST be either "table" or explicitly listed in "joins" using allowedJoins (e.g., for top customers by transaction value: "table": "transactions", "joins": [{ "table": "customers", "type": "INNER" }]).',
+    'All aliases must be lowercase snake_case matching ^[a-z][a-z0-9_]{0,40}$. In "orderBy", "field" must exactly match a declared alias from "metrics", "groupBy", or "columns" (e.g., "month", not "submitted_at").',
     'If a previous validated JSON query plan is supplied and the user asks a follow-up (e.g., filter, limit, chart type, sort), update that plan. If the user asks a new unrelated question, ignore the previous plan completely.',
     'Use REJECTION_RATE or APPROVAL_RATE only on onboarding_applications with column "status".',
-    'For 2D breakdowns such as monthly onboarding by segment, set pivot to true and include 2 groupBy items (date bucket first, category second).',
+    'For 2D breakdowns such as monthly onboarding by segment or monthly transaction volume by type, set "pivot": true and include 2 groupBy items (date bucket first, category second).',
     'Allowed database schema and rules:',
     schemaDescription
   ].join('\n');

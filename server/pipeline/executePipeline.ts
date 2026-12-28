@@ -94,8 +94,25 @@ export async function executeQueryPipeline(
   }
 
   const built = buildParameterizedSql(validatedPlan);
-  const statement = db.prepare(built.sql);
-  const rows = statement.all(...built.params) as DataRow[];
+  let rows: DataRow[];
+  try {
+    const statement = db.prepare(built.sql);
+    rows = statement.all(...built.params) as DataRow[];
+  } catch (error) {
+    logger.error('SQLite query execution failed', {
+      provider: planResult.provider,
+      intent: validatedPlan.intent,
+      table: validatedPlan.baseTable,
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
+    return buildRejectedResponse({
+      summary: 'Unable to execute the generated analytics query safely. Please try rephrasing your question.',
+      reason: 'query_execution_failed',
+      title: 'Query Execution Failed',
+      provider: planResult.provider,
+      executionMs: elapsedMs()
+    });
+  }
 
   const normalized = normalizeChartData(validatedPlan, rows, built.columns);
   const { kpis, summary } = buildKpisAndSummary(

@@ -117,4 +117,25 @@ describe('buildParameterizedSql', () => {
     expect(() => db.exec('DELETE FROM branches')).toThrow();
     expect(() => db.exec('DROP TABLE transactions')).toThrow();
   });
+
+  it('qualifies GROUP BY and ORDER BY expressions to prevent ambiguous column errors on joins', () => {
+    const plan = validateQueryPlan({
+      intent: 'onboarding_by_segment_joined_customers',
+      table: 'onboarding_applications',
+      joins: [{ table: 'customers', type: 'LEFT' }],
+      metrics: [{ agg: 'COUNT', table: 'onboarding_applications', column: 'id', alias: 'application_count' }],
+      groupBy: [{ table: 'onboarding_applications', column: 'segment', alias: 'segment' }],
+      orderBy: [{ field: 'segment', direction: 'ASC' }],
+      limit: 10,
+      visualizationType: 'bar'
+    });
+
+    const built = buildParameterizedSql(plan);
+    expect(built.sql).toContain('GROUP BY onboarding_applications.segment');
+    expect(built.sql).toContain('ORDER BY onboarding_applications.segment ASC');
+
+    const db = getReadOnlyDb(dbPath);
+    const rows = db.prepare(built.sql).all(...built.params);
+    expect(rows.length).toBe(3);
+  });
 });
